@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""kixiao.cn 每日巡检：三域可访问性、SSL 证书分级有效期、DNS 解析。
+"""kixiao.cn 每日巡检：三域可访问性、SSL 证书分级有效期、DNS 解析、GitHub 仓库状态。
 
 域名覆盖:
   - kixiao.cn (主站, 腾讯云 COS)
@@ -12,8 +12,14 @@
   7-14 天   = 警告
   < 7 天    = 紧急
   已过期    = 紧急
+
+GitHub 监控:
+  - mrjiangrong-spec/kixiao-ops
+  - star / fork / 最近提交时间 / 开放 Issue 数
 """
 
+import json
+import os
 import socket
 import ssl
 import time
@@ -39,6 +45,15 @@ DOMAINS = [
         "label": "网格化站点 (CloudBase)",
     },
 ]
+
+# ---- GitHub 监控配置 ----
+GITHUB_REPOS = [
+    {"owner": "mrjiangrong-spec", "repo": "kixiao-ops", "label": "运维工作台"},
+]
+
+# 日志输出目录
+LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "logs")
+LOG_FILE = os.path.join(LOG_DIR, "checks.jsonl")
 
 TIMEOUT = 15
 SLOW_MS = 5000
@@ -127,6 +142,64 @@ def check_dns(domain):
     return result
 
 
+def check_github(owner, repo):
+    """通过 GitHub REST API 拉取仓库状态（公开仓库无需 token）。"""
+    result = {
+        "repo": "%s/%s" % (owner, repo),
+        "ok": False,
+        "stars": None,
+        "forks": None,
+        "openIssues": None,
+        "lastCommit": None,
+        "pushedAt": None,
+        "error": None,
+    }
+    token = os.environ.get("GITHUB_TOKEN", "")
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "kixiao-ops-check/1.0"}
+    if token:
+        headers["Authorization"] = "Bearer %s" % token
+
+    # 1. 仓库基本信息
+    api_url = "https://api.github.com/repos/%s/%s" % (owner, repo)
+    try:
+        req = urllib.request.Request(api_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            data = json.loads(resp.read().decode())
+        result["stars"] = data.get("stargazers_count")
+        result["forks"] = data.get("forks_count")
+        result["openIssues"] = data.get("open_issues_count")
+        result["pushedAt"] = data.get("pushed_at")
+        result["ok"] = True
+    except Exception as e:
+        result["error"] = "repo: %s: %s" % (type(e).__name__, e)
+        return result
+
+    # 2. 最近提交（只取最新一条）
+    commits_url = "https://api.github.com/repos/%s/%s/commits?per_page=1" % (owner, repo)
+    try:
+        req = urllib.request.Request(commits_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            commits = json.loads(resp.read().decode())
+        if commits:
+            sha = commits[0].get("sha", "")[:7]
+            commit_date = commits[0].get("commit", {}).get("author", {}).get("date", "")
+            result["lastCommit"] = "%s (%s)" % (sha, commit_date[:10] if commit_date else "unknown")
+    except Exception as e:
+        # 提交查询失败不阻塞整体，只记录
+        result["lastCommit"] = "查询失败"
+    return result
+
+
+def save_log(artifact):
+    """将巡检结果追加写入 JSONL 日志文件。"""
+    try:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(artifact, ensure_ascii=False) + "\n")
+    except Exception:
+        pass  # 日志写入失败不阻塞巡检
+
+
 def run(ctx=None):
     sites = []
     alerts = []
@@ -164,20 +237,33 @@ def run(ctx=None):
         if not dns["ok"]:
             alerts.append(prefix + "DNS 解析异常：%s" % (dns["error"] or "未解析到任何 A 记录"))
 
+    # GitHub 仓库检查
+    github_results = []
+    for g in GITHUB_REPOS:
+        gh = check_github(g["owner"], g["repo"])
+        gh["label"] = g["label"]
+        github_results.append(gh)
+        if not gh["ok"]:
+            alerts.append("[GitHub %s/%s] 仓库检查失败：%s" % (g["owner"], g["repo"], gh["error"]))
+
     # 汇总
     if alerts:
         summary = "⚠️ 巡检发现 %d 项异常" % len(alerts)
     else:
-        summary = "✅ 三域全部正常"
+        summary = "✅ 三域 + GitHub 全部正常"
 
-    return {
-        "artifact": {
-            "checkedAt": checked_at,
-            "sites": sites,
-            "alerts": alerts,
-            "summary": summary,
-        }
+    artifact = {
+        "checkedAt": checked_at,
+        "sites": sites,
+        "github": github_results,
+        "alerts": alerts,
+        "summary": summary,
     }
+
+    # 持久化日志
+    save_log(artifact)
+
+    return {"artifact": artifact}
 
 
 def format_report(artifact):
@@ -210,6 +296,21 @@ def format_report(artifact):
             lines.append("   DNS: %d 条记录 (%s)" % (len(dns["addresses"]), ", ".join(dns["addresses"][:3])))
         else:
             lines.append("   DNS: ❌ %s" % (dns["error"] or "解析失败"))
+        lines.append("")
+
+    # GitHub 仓库区块
+    gh_list = artifact.get("github", [])
+    if gh_list:
+        lines.append("📦 GitHub 仓库")
+        for gh in gh_list:
+            if gh["ok"]:
+                lines.append("  ✅ %s (%s)" % (gh["repo"], gh.get("label", "")))
+                lines.append("     Star: %s · Fork: %s · 开放 Issue: %s" % (
+                    gh["stars"], gh["forks"], gh["openIssues"]))
+                lines.append("     最近提交: %s · 推送时间: %s" % (
+                    gh.get("lastCommit", "-"), (gh.get("pushedAt") or "-")[:10]))
+            else:
+                lines.append("  ❌ %s — %s" % (gh["repo"], gh["error"] or "检查失败"))
         lines.append("")
 
     if artifact["alerts"]:
