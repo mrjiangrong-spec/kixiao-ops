@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>kixiao.cn 运维工作台</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --border: #e2e4e8;
+    --text: #1a1d23;
+    --text-2: #5a5f6b;
+    --text-3: #9ca0aa;
+    --green: #22c55e;
+    --green-bg: rgba(34,197,94,.1);
+    --accent: #3b82f6;
+    --accent-bg: rgba(59,130,246,.08);
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1117;
+      --card: #1a1d27;
+      --border: #2a2d37;
+      --text: #e8e9ec;
+      --text-2: #a0a4b0;
+      --text-3: #6b7080;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+  }
+
+  .hdr { display: flex; flex-direction: column; gap: 4px; }
+  .hdr h1 { font-size: 20px; font-weight: 700; }
+  .hdr .sub { font-size: 13px; color: var(--text-3); }
+
+  .section { display: flex; flex-direction: column; gap: 10px; }
+  .section h2 { font-size: 15px; font-weight: 600; color: var(--text-2); }
+
+  /* 快捷入口 */
+  .link-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 600px) { .link-grid { grid-template-columns: repeat(2, 1fr); } }
+  .link-card {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    text-decoration: none;
+    color: var(--text);
+    font-size: 14px;
+    transition: background .15s, border-color .15s;
+    min-width: 0;
+  }
+  .link-card:hover { background: var(--accent-bg); border-color: var(--accent); }
+  .link-card .icon { font-size: 18px; flex: none; }
+  .link-card .lbl { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link-card .sub { display: block; font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* 巡检清单 */
+  .check-head { display: flex; align-items: center; justify-content: space-between; }
+  .check-count { font-size: 13px; color: var(--text-3); }
+  .progress-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .progress-bar > div { height: 100%; background: var(--green); border-radius: 2px; transition: width .3s; }
+  .check-list { list-style: none; padding: 0; }
+  .check-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    font-size: 14px;
+    user-select: none;
+  }
+  .check-item:last-child { border-bottom: none; }
+  .check-item input[type="checkbox"] {
+    accent-color: var(--green);
+    width: 16px; height: 16px; flex: none; margin: 0;
+  }
+  .check-item.done .check-text { color: var(--text-3); text-decoration: line-through; }
+
+  .reset-btn {
+    margin-top: 8px;
+    padding: 6px 16px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .15s;
+  }
+  .reset-btn:hover { background: var(--card); }
+
+  /* 维护记录 */
+  .log-form { display: flex; gap: 8px; }
+  .log-form input {
+    flex: 1;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+  }
+  .log-form input:focus { border-color: var(--accent); }
+  .log-form button {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .log-list { list-style: none; padding: 0; }
+  .log-item {
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .log-item:last-child { border-bottom: none; }
+  .log-date { font-size: 12px; color: var(--text-3); flex: none; font-variant-numeric: tabular-nums; }
+  .log-text { flex: 1; word-break: break-word; }
+  .log-del {
+    border: none; background: none; color: var(--text-3); cursor: pointer;
+    font-size: 14px; opacity: 0; transition: opacity .15s;
+  }
+  .log-item:hover .log-del { opacity: 1; }
+  .empty-note { color: var(--text-3); font-size: 13px; padding: 8px 0; }
+
+  .footer { font-size: 12px; color: var(--text-3); margin-top: auto; padding-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <h1>kixiao.cn 运维工作台</h1>
+    <span class="sub" id="todayLine">个人域名 · 日常巡检入口</span>
+  </div>
+
+  <!-- 快捷入口 -->
+  <div class="section">
+    <h2>快捷入口</h2>
+    <div class="link-grid">
+      <a class="link-card" href="https://kixiao.cn" target="_blank" rel="noopener">
+        <span class="icon">🌐</span>
+        <span><span class="lbl">主站</span><span class="sub">kixiao.cn (COS)</span></span>
+      </a>
+      <a class="link-card" href="https://xuanpin.kixiao.cn" target="_blank" rel="noopener">
+        <span class="icon">🛒</span>
+        <span><span class="lbl">分销选品</span><span class="sub">xuanpin.kixiao.cn</span></span>
+      </a>
+      <a class="link-card" href="https://work.kixiao.cn/grid" target="_blank" rel="noopener">
+        <span class="icon">📍</span>
+        <span><span class="lbl">网格化站点</span><span class="sub">work.kixiao.cn/grid</span></span>
+      </a>
+      <a class="link-card" href="https://tool.chinaz.com/dns/kixiao.cn" target="_blank" rel="noopener">
+        <span class="icon">🔍</span>
+        <span><span class="lbl">DNS 检测</span><span class="sub">解析记录核查</span></span>
+      </a>
+      <a class="link-card" href="https://myssl.com/kixiao.cn" target="_blank" rel="noopener">
+        <span class="icon">🔒</span>
+        <span><span class="lbl">SSL 证书</span><span class="sub">有效期与安全等级</span></span>
+      </a>
+      <a class="link-card" href="https://whois.chinaz.com/kixiao.cn" target="_blank" rel="noopener">
+        <span class="icon">📋</span>
+        <span><span class="lbl">Whois 查询</span><span class="sub">注册与到期时间</span></span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 每日巡检清单 -->
+  <div class="section">
+    <div class="check-head">
+      <h2>每日巡检清单</h2>
+      <span class="check-count" id="checkCount">0 / 6 完成</span>
+    </div>
+    <div class="progress-bar"><div id="checkBar" style="width:0%"></div></div>
+    <ul class="check-list" id="checkList"></ul>
+    <button class="reset-btn" id="resetBtn" type="button">重置今日清单</button>
+  </div>
+
+  <!-- 维护记录 -->
+  <div class="section">
+    <h2>维护记录</h2>
+    <div class="log-form">
+      <input id="logInput" type="text" maxlength="200" placeholder="记录一次维护操作，如：更新证书 / 调整解析…">
+      <button id="logAdd" type="button">记录</button>
+    </div>
+    <ul class="log-list" id="logList"></ul>
+    <div class="empty-note" id="logEmpty">暂无记录，完成一次维护后写下来，方便回溯。</div>
+  </div>
+
+  <div class="footer">勾选与记录保存在浏览器 localStorage 中 · WorkBuddy 运维工作台</div>
+
+<script>
+(function () {
+  var CHECK_ITEMS = [
+    { id: "c1", text: "访问 kixiao.cn，确认主站可正常打开" },
+    { id: "c2", text: "访问 xuanpin.kixiao.cn，确认分销选品正常" },
+    { id: "c3", text: "访问 work.kixiao.cn/grid，确认网格化站点正常" },
+    { id: "c4", text: "检查三域 DNS 解析记录是否正常" },
+    { id: "c5", text: "确认三域 SSL 证书剩余有效期大于 30 天" },
+    { id: "c6", text: "查看巡检报告，记录异常项并安排跟进" }
+  ];
+
+  function todayStr() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+
+  var LS_KEY = "kixiao-ops-v2";
+
+  function defaultState() {
+    return { checkDate: todayStr(), checked: [], log: [] };
+  }
+
+  function loadState() {
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {}
+    if (!s || typeof s !== "object") s = defaultState();
+    if (!Array.isArray(s.checked)) s.checked = [];
+    if (!Array.isArray(s.log)) s.log = [];
+    if (s.checkDate !== todayStr()) { s.checkDate = todayStr(); s.checked = []; }
+    return s;
+  }
+
+  function saveState() {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  var state = loadState();
+
+  // 顶部日期
+  var d = new Date();
+  var week = ["日", "一", "二", "三", "四", "五", "六"][d.getDay()];
+  document.getElementById("todayLine").textContent =
+    "个人域名 · 日常巡检入口 · 今天 " + todayStr() + " 星期" + week;
+
+  // 巡检清单
+  var listEl = document.getElementById("checkList");
+  var barEl = document.getElementById("checkBar");
+  var countEl = document.getElementById("checkCount");
+
+  function renderChecks() {
+    listEl.innerHTML = "";
+    CHECK_ITEMS.forEach(function (item) {
+      var li = document.createElement("li");
+      li.className = "check-item" + (state.checked.indexOf(item.id) >= 0 ? " done" : "");
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = state.checked.indexOf(item.id) >= 0;
+      box.setAttribute("aria-label", item.text);
+      box.addEventListener("change", function () {
+        var i = state.checked.indexOf(item.id);
+        if (box.checked && i < 0) state.checked.push(item.id);
+        if (!box.checked && i >= 0) state.checked.splice(i, 1);
+        saveState();
+        renderChecks();
+      });
+      var span = document.createElement("span");
+      span.className = "check-text";
+      span.textContent = item.text;
+      li.appendChild(box);
+      li.appendChild(span);
+      li.addEventListener("click", function (e) {
+        if (e.target !== box) { box.checked = !box.checked; box.dispatchEvent(new Event("change")); }
+      });
+      listEl.appendChild(li);
+    });
+    var done = state.checked.length;
+    countEl.textContent = done + " / " + CHECK_ITEMS.length + " 完成";
+    barEl.style.width = Math.round(done / CHECK_ITEMS.length * 100) + "%";
+  }
+
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    state.checked = [];
+    state.checkDate = todayStr();
+    saveState();
+    renderChecks();
+  });
+
+  // 维护记录
+  var logList = document.getElementById("logList");
+  var logEmpty = document.getElementById("logEmpty");
+  var logInput = document.getElementById("logInput");
+  var logAdd = document.getElementById("logAdd");
+
+  function renderLog() {
+    logList.innerHTML = "";
+    logEmpty.style.display = state.log.length ? "none" : "block";
+    state.log.slice(0, 20).forEach(function (entry, idx) {
+      var li = document.createElement("li");
+      li.className = "log-item";
+      var date = document.createElement("span");
+      date.className = "log-date";
+      date.textContent = entry.d;
+      var text = document.createElement("span");
+      text.className = "log-text";
+      text.textContent = entry.text;
+      var del = document.createElement("button");
+      del.className = "log-del";
+      del.type = "button";
+      del.innerHTML = "✕";
+      del.setAttribute("aria-label", "删除这条记录");
+      del.addEventListener("click", function () {
+        state.log.splice(idx, 1);
+        saveState();
+        renderLog();
+      });
+      li.appendChild(date);
+      li.appendChild(text);
+      li.appendChild(del);
+      logList.appendChild(li);
+    });
+  }
+
+  function addLog() {
+    var v = logInput.value.trim();
+    if (!v) return;
+    state.log.unshift({ d: todayStr(), text: v });
+    if (state.log.length > 50) state.log = state.log.slice(0, 50);
+    logInput.value = "";
+    saveState();
+    renderLog();
+  }
+  logAdd.addEventListener("click", addLog);
+  logInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") addLog();
+  });
+
+  renderChecks();
+  renderLog();
+})();
+</script>
+</body>
+</html>

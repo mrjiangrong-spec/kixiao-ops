@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>kixiao.cn 巡检结果</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --border: #e2e4e8;
+    --text: #1a1d23;
+    --text-2: #5a5f6b;
+    --text-3: #9ca0aa;
+    --green: #22c55e;
+    --green-bg: rgba(34,197,94,.1);
+    --yellow: #eab308;
+    --yellow-bg: rgba(234,179,8,.12);
+    --orange: #f97316;
+    --orange-bg: rgba(249,115,22,.12);
+    --red: #ef4444;
+    --red-bg: rgba(239,68,68,.1);
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1117;
+      --card: #1a1d27;
+      --border: #2a2d37;
+      --text: #e8e9ec;
+      --text-2: #a0a4b0;
+      --text-3: #6b7080;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+
+  .hdr { display: flex; align-items: baseline; gap: 10px; }
+  .hdr h1 { font-size: 18px; font-weight: 600; }
+  .hdr .ts { font-size: 13px; color: var(--text-3); }
+
+  .status-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 500;
+    padding: 4px 12px; border-radius: 20px;
+  }
+  .status-chip.ok { background: var(--green-bg); color: var(--green); }
+  .status-chip.warn { background: var(--yellow-bg); color: var(--yellow); }
+  .status-chip.danger { background: var(--red-bg); color: var(--red); }
+
+  .summary { font-size: 14px; color: var(--text-2); line-height: 1.5; }
+
+  .domain-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .domain-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .domain-name { font-size: 15px; font-weight: 600; }
+  .domain-label { font-size: 12px; color: var(--text-3); margin-left: 6px; }
+
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .dot.ok { background: var(--green); }
+  .dot.warn { background: var(--yellow); }
+  .dot.danger { background: var(--red); }
+
+  .metrics { display: flex; flex-wrap: wrap; gap: 16px; }
+  .metric { display: flex; flex-direction: column; gap: 2px; }
+  .metric-val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .metric-val small { font-size: 13px; font-weight: 400; color: var(--text-3); }
+  .metric-lbl { font-size: 11px; color: var(--text-3); }
+
+  .detail { font-size: 12px; color: var(--text-2); word-break: break-all; }
+  .detail code { font-size: 11px; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+
+  .alert-section {
+    background: var(--red-bg);
+    border: 1px solid var(--red);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .alert-section h3 { font-size: 14px; font-weight: 600; color: var(--red); margin-bottom: 8px; }
+  .alert-section ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .alert-section li { font-size: 13px; line-height: 1.5; }
+
+  .footer { font-size: 12px; color: var(--text-3); margin-top: auto; padding-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <h1>kixiao.cn 巡检结果</h1>
+    <span class="ts" id="ts">等待数据</span>
+  </div>
+  <div id="chipWrap"></div>
+  <p class="summary" id="summary"></p>
+  <div id="domainCards"></div>
+  <div id="alertWrap"></div>
+  <div class="footer">由「kixiao.cn 每日巡检」定时任务自动生成 · WorkBuddy</div>
+
+<script>
+(function () {
+  // ===== 数据注入区：每次巡检后替换此对象 =====
+  var DATA = {
+  "checkedAt": "2026-11-29T16:26:06+08:00",
+  "sites": [
+    {
+      "name": "kixiao.cn",
+      "label": "主站 (COS)",
+      "url": "https://kixiao.cn",
+      "site": {
+        "ok": true,
+        "statusCode": 200,
+        "responseMs": 459,
+        "finalUrl": "https://kixiao.cn",
+        "error": null
+      },
+      "ssl": {
+        "ok": true,
+        "daysLeft": 176,
+        "validTo": "2027-05-24",
+        "issuer": "TrustAsia Technologies, Inc.",
+        "level": "正常",
+        "levelEmoji": "🟢",
+        "error": null
+      },
+      "dns": {
+        "ok": true,
+        "addresses": [
+          "223.109.215.253",
+          "223.109.215.252",
+          "223.109.215.251"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "xuanpin.kixiao.cn",
+      "label": "分销选品 (CloudBase)",
+      "url": "https://xuanpin.kixiao.cn",
+      "site": {
+        "ok": true,
+        "statusCode": 200,
+        "responseMs": 725,
+        "finalUrl": "https://xuanpin.kixiao.cn",
+        "error": null
+      },
+      "ssl": {
+        "ok": true,
+        "daysLeft": 82,
+        "validTo": "2027-02-19",
+        "issuer": "TrustAsia Technologies, Inc.",
+        "level": "正常",
+        "levelEmoji": "🟢",
+        "error": null
+      },
+      "dns": {
+        "ok": true,
+        "addresses": [
+          "124.223.146.214",
+          "124.223.148.238"
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "work.kixiao.cn",
+      "label": "网格化站点 (CloudBase)",
+      "url": "https://work.kixiao.cn",
+      "site": {
+        "ok": true,
+        "statusCode": 200,
+        "responseMs": 1048,
+        "finalUrl": "https://work.kixiao.cn",
+        "error": null
+      },
+      "ssl": {
+        "ok": true,
+        "daysLeft": 68,
+        "validTo": "2027-02-05",
+        "issuer": "Let's Encrypt",
+        "level": "正常",
+        "levelEmoji": "🟢",
+        "error": null
+      },
+      "dns": {
+        "ok": true,
+        "addresses": [
+          "124.223.146.214",
+          "124.223.148.238"
+        ],
+        "error": null
+      }
+    }
+  ],
+  "alerts": [],
+  "summary": "✅ 三域全部正常"
+};
+
+  // 示例数据（无真实数据时展示）
+  var SAMPLE = {
+    checkedAt: "—",
+    sites: [
+      { name: "kixiao.cn", label: "主站 (COS)",
+        site: { ok: false, statusCode: null, responseMs: null },
+        ssl: { ok: false, daysLeft: null, validTo: null, issuer: null, level: "—", levelEmoji: "⚪" },
+        dns: { ok: false, addresses: [] } },
+      { name: "xuanpin.kixiao.cn", label: "分销选品 (CloudBase)",
+        site: { ok: false, statusCode: null, responseMs: null },
+        ssl: { ok: false, daysLeft: null, validTo: null, issuer: null, level: "—", levelEmoji: "⚪" },
+        dns: { ok: false, addresses: [] } },
+      { name: "work.kixiao.cn", label: "网格化站点 (CloudBase)",
+        site: { ok: false, statusCode: null, responseMs: null },
+        ssl: { ok: false, daysLeft: null, validTo: null, issuer: null, level: "—", levelEmoji: "⚪" },
+        dns: { ok: false, addresses: [] } }
+    ],
+    alerts: ["等待首次巡检数据…"],
+    summary: "任务运行后，这里会显示最近一次巡检的结论。"
+  };
+
+  function d() { return DATA || SAMPLE; }
+
+  function esc(s) {
+    var el = document.createElement("span");
+    el.textContent = s || "";
+    return el.innerHTML;
+  }
+
+  function render() {
+    var data = d();
+
+    // 时间
+    var ts = data.checkedAt ? String(data.checkedAt).replace("T", " ").slice(0, 19) : "—";
+    document.getElementById("ts").textContent = ts;
+
+    // 总状态
+    var alerts = data.alerts || [];
+    var hasAlert = alerts.length > 0;
+    var chipWrap = document.getElementById("chipWrap");
+    if (hasAlert) {
+      chipWrap.innerHTML = '<span class="status-chip danger">⚠️ 发现 ' + alerts.length + ' 项异常</span>';
+    } else {
+      chipWrap.innerHTML = '<span class="status-chip ok">✅ 全部正常</span>';
+    }
+    document.getElementById("summary").textContent = data.summary || "";
+
+    // 域名卡片
+    var wrap = document.getElementById("domainCards");
+    wrap.innerHTML = "";
+    (data.sites || []).forEach(function (s) {
+      var allOk = s.site.ok && s.ssl.ok && s.dns.ok;
+      var anyWarn = s.ssl.daysLeft != null && s.ssl.daysLeft < 30;
+      var dotCls = allOk ? (anyWarn ? "warn" : "ok") : "danger";
+      var dotColor = allOk ? (anyWarn ? "var(--yellow)" : "var(--green)") : "var(--red)";
+
+      var card = document.createElement("div");
+      card.className = "domain-card";
+
+      var head = document.createElement("div");
+      head.className = "domain-head";
+      head.innerHTML = '<div><span class="domain-name">' + esc(s.name) + '</span>' +
+        '<span class="domain-label">' + esc(s.label) + '</span></div>' +
+        '<div class="dot ' + dotCls + '" title="' + (allOk ? (anyWarn ? "注意" : "正常") : "异常") + '"></div>';
+      card.appendChild(head);
+
+      var metrics = document.createElement("div");
+      metrics.className = "metrics";
+
+      // 站点
+      if (s.site.ok) {
+        metrics.innerHTML += '<div class="metric"><span class="metric-val">' + (s.site.statusCode || "—") +
+          '<small> HTTP</small></span><span class="metric-lbl">状态码</span></div>' +
+          '<div class="metric"><span class="metric-val">' + (s.site.responseMs || 0) +
+          '<small> ms</small></span><span class="metric-lbl">响应时间</span></div>';
+      } else {
+        metrics.innerHTML += '<div class="metric"><span class="metric-val" style="color:var(--red)">✕</span><span class="metric-lbl">站点访问</span></div>';
+      }
+
+      // 证书
+      if (s.ssl.ok) {
+        var lvlColor = s.ssl.daysLeft < 7 ? "var(--red)" : s.ssl.daysLeft < 14 ? "var(--orange)" :
+          s.ssl.daysLeft < 30 ? "var(--yellow)" : "var(--green)";
+        metrics.innerHTML += '<div class="metric"><span class="metric-val" style="color:' + lvlColor + '">' +
+          (s.ssl.daysLeft != null ? s.ssl.daysLeft : "—") + '<small> 天</small></span>' +
+          '<span class="metric-lbl">证书剩余 (' + (s.ssl.level || "") + ')</span></div>' +
+          '<div class="metric"><span class="metric-val" style="font-size:16px">' + esc(s.ssl.validTo || "—") +
+          '</span><span class="metric-lbl">到期日期</span></div>';
+      } else {
+        metrics.innerHTML += '<div class="metric"><span class="metric-val" style="color:var(--red)">✕</span><span class="metric-lbl">SSL 证书</span></div>';
+      }
+
+      metrics.innerHTML += '<div class="metric"><span class="metric-val" style="font-size:16px">' +
+        (s.dns.ok ? s.dns.addresses.length : "✕") + '</span><span class="metric-lbl">DNS 记录</span></div>';
+      card.appendChild(metrics);
+
+      // 详情
+      var details = [];
+      if (s.site.error) details.push("站点: " + s.site.error);
+      if (s.ssl.error) details.push("证书: " + s.ssl.error);
+      if (!s.dns.ok && s.dns.error) details.push("DNS: " + s.dns.error);
+      if (s.dns.ok && s.dns.addresses.length) details.push("IP: " + s.dns.addresses.slice(0, 3).join(", "));
+      if (s.ssl.issuer) details.push("签发: " + s.ssl.issuer);
+      if (details.length) {
+        var det = document.createElement("div");
+        det.className = "detail";
+        det.innerHTML = details.map(esc).join(" · ");
+        card.appendChild(det);
+      }
+
+      wrap.appendChild(card);
+    });
+
+    // 告警区
+    var alertWrap = document.getElementById("alertWrap");
+    if (hasAlert) {
+      alertWrap.innerHTML = '<div class="alert-section"><h3>🚨 异常项 (' + alerts.length + ')</h3><ul>' +
+        alerts.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ul></div>";
+    } else {
+      alertWrap.innerHTML = "";
+    }
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
