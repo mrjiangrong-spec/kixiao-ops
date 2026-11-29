@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""kixiao.cn 每日巡检：三域可访问性、SSL 证书分级有效期、DNS 解析、GitHub 仓库状态。
+"""kixiao.cn 定时巡检：三域可访问性（含关键词校验）、SSL 证书分级有效期、DNS 解析、GitHub 仓库状态。
 
 域名覆盖:
   - kixiao.cn (主站, 腾讯云 COS)
@@ -33,16 +33,19 @@ DOMAINS = [
         "name": "kixiao.cn",
         "url": "https://kixiao.cn",
         "label": "主站 (COS)",
+        "keyword": "山海拾光",
     },
     {
         "name": "xuanpin.kixiao.cn",
         "url": "https://xuanpin.kixiao.cn",
         "label": "分销选品 (CloudBase)",
+        "keyword": "分销选品",
     },
     {
         "name": "work.kixiao.cn",
         "url": "https://work.kixiao.cn",
         "label": "网格化站点 (CloudBase)",
+        "keyword": "网点+站点",
     },
 ]
 
@@ -78,8 +81,17 @@ def _cert_level(days):
     return ("正常", "🟢")
 
 
-def check_site(url):
-    result = {"ok": False, "statusCode": None, "responseMs": None, "finalUrl": None, "error": None}
+def check_site(url, keyword=None):
+    """检查站点可访问性，可选校验响应内容中包含 keyword（防"200 但白屏/错误页"）。
+
+    返回结果中：
+      - ok: HTTP 2xx/3xx 且（若指定 keyword）响应内容包含 keyword
+      - keywordFound: 未指定 keyword 时为 None；指定时为 True/False
+    """
+    result = {
+        "ok": False, "statusCode": None, "responseMs": None, "finalUrl": None,
+        "keyword": keyword, "keywordFound": None, "error": None,
+    }
     req = urllib.request.Request(url, headers={"User-Agent": "kixiao-ops-check/1.0"})
     start = time.monotonic()
     try:
@@ -87,7 +99,11 @@ def check_site(url):
             result["statusCode"] = resp.status
             result["finalUrl"] = resp.geturl()
             result["responseMs"] = int((time.monotonic() - start) * 1000)
-            result["ok"] = 200 <= resp.status < 400
+            http_ok = 200 <= resp.status < 400
+            if keyword:
+                body = resp.read(16384).decode("utf-8", "ignore")
+                result["keywordFound"] = keyword in body
+            result["ok"] = http_ok and (result["keywordFound"] is not False)
     except urllib.error.HTTPError as e:
         result["statusCode"] = e.code
         result["responseMs"] = int((time.monotonic() - start) * 1000)
@@ -206,7 +222,7 @@ def run(ctx=None):
     checked_at = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
     for d in DOMAINS:
-        site = check_site(d["url"])
+        site = check_site(d["url"], d.get("keyword"))
         cert = check_ssl(d["name"])
         dns = check_dns(d["name"])
 
@@ -224,6 +240,8 @@ def run(ctx=None):
         prefix = "[%s] " % d["name"]
         if not site["ok"]:
             alerts.append(prefix + "网站访问异常：%s" % (site["error"] or ("HTTP %s" % site["statusCode"]) or "未知错误"))
+        elif site["keywordFound"] is False:
+            alerts.append(prefix + "网站响应 200 但未包含关键内容「%s」（疑似白屏/错误页）" % site["keyword"])
         elif site["responseMs"] is not None and site["responseMs"] > SLOW_MS:
             alerts.append(prefix + "网站响应偏慢：%d ms" % site["responseMs"])
         if not cert["ok"]:
@@ -269,7 +287,7 @@ def run(ctx=None):
 def format_report(artifact):
     """将巡检结果格式化为人类可读的文本报告。"""
     lines = []
-    lines.append("🔍 kixiao.cn 每日巡检报告")
+    lines.append("🔍 kixiao.cn 定时巡检报告")
     lines.append("时间: %s" % artifact["checkedAt"])
     lines.append("")
 
@@ -279,7 +297,9 @@ def format_report(artifact):
 
         site = s["site"]
         if site["ok"]:
-            lines.append("   站点: HTTP %s · %d ms" % (site["statusCode"], site["responseMs"] or 0))
+            kw = " · 关键词✅" if site.get("keywordFound") is True else (
+                " · 关键词❌" if site.get("keywordFound") is False else "")
+            lines.append("   站点: HTTP %s · %d ms%s" % (site["statusCode"], site["responseMs"] or 0, kw))
         else:
             lines.append("   站点: ❌ %s" % (site["error"] or "访问失败"))
 
